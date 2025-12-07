@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Object-driven Prosthetic Demo – overlay skeleton only</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body {
+    margin: 0;
+    padding: 0;
+    background: #111;
+    color: #fff;
+    font-family: Arial, sans-serif;
+  }
+  header {
+    padding: 10px 16px;
+    background: #222;
+    font-size: 18px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .container {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 10px;
+  }
+  .panel {
+    flex: 1;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .panel h2 {
+    font-size: 16px;
+    margin-top: 0;
+    text-align: center;
+  }
+
+  /* カメラ＋ダミー画像＋オーバーレイ */
+  #videoWrapper {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  #previewPen,
+  #video {
+    width: 100%;
+    border-radius: 8px;
+    display: block;
+  }
+  #video {
+    background: #000;
+    display: none;  /* 最初は隠す：ダミーのペンだけ表示 */
+  }
+
+  /* 手のスケルトンを重ねる SVG */
+  #overlaySvg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  /* v8 と同じクラス名で制御：今度は <g> に付与 */
+  .hand-svg {
+    display: none;
+  }
+  .hand-svg.active {
+    display: block;
+  }
+
+  #status {
+    font-size: 13px;
+    margin-top: 6px;
+    text-align: center;
+    color: #ccc;
+  }
+  #result {
+    font-size: 16px;
+    margin-top: 6px;
+    text-align: center;
+    color: #0f0;
+  }
+  #hint {
+    font-size: 14px;
+    font-family: monospace;
+    text-align: center;
+    color: #0cf;
+    margin-bottom: 4px;
+    padding: 4px 8px;
+    background: rgba(0,0,0,0.6);
+    border-radius: 6px;
+    display: inline-block;
+    min-width: 200px;
+  }
+  #hint-wrapper {
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  #controls {
+    margin-top: 8px;
+    text-align: center;
+  }
+  button {
+    border: none;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  #camBtn {
+    margin: 4px;
+    padding: 8px 14px;
+    border-radius: 20px;
+    font-size: 14px;
+    background: #0a7;
+    color: #fff;
+  }
+  .sim-btn {
+    width: 56px;
+    height: 56px;
+    margin: 4px;
+    border-radius: 10px;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #simNone   { background: #444; color: #fff; }
+  #simPen    { background: #0f0; color: #000; }
+  #simPhone  { background: #0af; color: #000; }
+  #simKey    { background: #fa0; color: #000; }
+  #simSalute { background: #f0f; color: #000; }
+
+  #freezeBtn, #lockBtn {
+    margin: 4px;
+    padding: 6px 10px;
+    border-radius: 16px;
+    font-size: 12px;
+    background: #555;
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+<header>Object-driven Prosthetic Demo – Skeleton Overlay Only</header>
+
+<div class="container">
+  <!-- 左：カメラ＆認識（唯一のパネル） -->
+  <div class="panel">
+    <h2>Camera & Object Recognition</h2>
+    <p style="font-size:13px; text-align:center;">
+      <b>PEN</b>: pixels ≈ 14,000–20,000 &amp; ratio ≈ 1.0–1.8 for ~1.0 s<br>
+      <b>PHONE</b>: pixels ≈ 4,000–11,000 &amp; ratio ≈ 1.0–1.8 for ~0.6 s<br>
+      <b>KEY</b>: pixels ≈ 6,000–9,000 &amp; ratio ≈ 1.9–2.9 for ~0.7 s
+    </p>
+    <div id="hint-wrapper">
+      <span id="hint">pixels: ----, ratio: ---, pen:0.00s, ph:0.00s, key:0.00s</span>
+    </div>
+
+    <!-- ダミーペン画像＋ビデオ＋手スケルトンオーバーレイ -->
+    <div id="videoWrapper">
+      <img id="previewPen" src="dummy_pen.jpg" alt="Dummy pen image">
+      <video id="video" autoplay playsinline></video>
+
+      <!-- ★ v8 右パネルと同じスケルトン形状を、ビデオ上にスーパーインポーズ ★ -->
+      <svg id="overlaySvg" viewBox="0 0 220 220" preserveAspectRatio="xMidYMid meet">
+        <!-- Relaxed hand -->
+        <g id="handRelaxed" class="hand-svg active">
+          <g id="relaxedPalm">
+            <rect x="80" y="90" width="60" height="70" rx="20" ry="20"
+                  fill="none" stroke="#666" stroke-width="3"/>
+            <line x1="110" y1="160" x2="110" y2="190" stroke="#666" stroke-width="4"/>
+            <circle cx="110" cy="160" r="4" fill="#ccc"/>
+          </g>
+          <g id="relaxedFingers">
+            <line x1="88" y1="115" x2="70" y2="125" stroke="#ccc" stroke-width="3"/>
+            <circle cx="88" cy="115" r="4" fill="#ccc"/>
+            <circle cx="70" cy="125" r="4" fill="#ccc"/>
+            <line x1="96" y1="90" x2="96" y2="65" stroke="#ccc" stroke-width="3"/>
+            <circle cx="96" cy="90" r="4" fill="#ccc"/>
+            <circle cx="96" cy="65" r="4" fill="#ccc"/>
+            <line x1="110" y1="88" x2="110" y2="60" stroke="#ccc" stroke-width="3"/>
+            <circle cx="110" cy="88" r="4" fill="#ccc"/>
+            <circle cx="110" cy="60" r="4" fill="#ccc"/>
+            <line x1="124" y1="90" x2="124" y2="66" stroke="#ccc" stroke
